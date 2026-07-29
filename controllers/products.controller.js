@@ -1,16 +1,15 @@
+
 import fs from "fs";
 import { Image } from "../models/Image.js";
 import { Products } from "../models/Product.js";
 
 export const getProducts = async (req, res) => {
-
     const { limit = "10", pageNumber = "1" } = req.query
 
     const limitParsed = parseInt(limit)
     const pageNumberParsed = parseInt(pageNumber)
 
     try {
-
         const findQuery = { deletedAt: null }
         const productsCount = await Products.countDocuments(findQuery)
 
@@ -18,10 +17,27 @@ export const getProducts = async (req, res) => {
            .skip(pageNumberParsed > 1 ? (pageNumberParsed - 1) * limitParsed : 0) 
            .limit(limitParsed)
 
-        const productsWithMongoImage = products.map(({_doc}) => ({
-            ..._doc,
-            image: _doc.image.startsWith("http") ? _doc.image : `${process.env.API_BASE_URL}${_doc.image}`
-        }))
+        const baseUrl = process.env.API_BASE_URL || "http://localhost:3001";
+
+        const productsWithMongoImage = products.map(({_doc}) => {
+            let img = _doc.image;
+            if (!img) return _doc;
+
+            let finalImage = img;
+            if (!img.startsWith("http")) {
+                
+                if (img.length === 24) {
+                    finalImage = `${baseUrl}/api/images/${img}`;
+                } else {
+                    finalImage = `${baseUrl}/images/${img}`;
+                }
+            }
+
+            return {
+                ..._doc,
+                image: finalImage
+            }
+        })
 
         res.json({
             ok: true,
@@ -30,7 +46,6 @@ export const getProducts = async (req, res) => {
             total: productsCount,
             totalPages: Math.ceil(productsCount / limitParsed),
             pageNumber: pageNumberParsed
-
         })
     } catch (error) {
         res.status(500).json({
@@ -77,34 +92,34 @@ export const createProduct = async (req, res) => {
             })
          }
 
-const imageBuffer = fs.readFileSync("./" + file.path)
+        const imageBuffer = fs.readFileSync("./" + file.path)
 
-const image = await Image.create({
-    fileName: file.filename,
-    imageContent: {
-        data: imageBuffer,
-        contentType: "image/png"
-    }
-})
+        const image = await Image.create({
+            fileName: file.filename,
+            imageContent: {
+                data: imageBuffer,
+                contentType: file.mimetype 
+            }
+        })
 
-    const newProduct = await Products.create({
-        ...data,
-        image: `/image/${image._id}`
-    })
+        const newProduct = await Products.create({
+            ...data,
+            image: image._id.toString() 
+        })
 
-    fs.rm("./" + file.path, error => {
-        if (error) {
-            console.error("Error al eliminar el archivo temporal:", error)
-        } else {           
-            console.log("Archivo temporal eliminado exitosamente")
-        }
-    })
+        fs.rm("./" + file.path, error => {
+            if (error) {
+                console.error("Error al eliminar el archivo temporal:", error)
+            } else {          
+                console.log("Archivo temporal eliminado exitosamente")
+            }
+        })
 
-    res.status(201).json({
-        ok: true,
-        msg: "Producto creado correctamente",
-        product: newProduct
-       })
+        res.status(201).json({
+            ok: true,
+            msg: "Producto creado correctamente",
+            product: newProduct
+           })
     } catch (error) {
         res.status(500).json({
             ok: false,
@@ -123,21 +138,21 @@ export const updateProduct = async (req, res) => {
      if (!foundProduct) {
         return res.status(404).json({
             ok: false,
-            msg: "Porducto no encontrado"
+            msg: "Producto no encontrado"
         })
      }
 
      const updateProduct = await Products.findByIdAndUpdate(id, data, { returnDocument: "after"})
    
-       res.json({
+     res.json({
           ok: true,
           msg: "Producto actualizado correctamente",
           product: updateProduct
-     })
+    })
     } catch (error) {
      res.status(500).json({
         ok: false,
-        msg: "En este momento no es poseble realizar esta operacion, intente mas tarde"
+        msg: "En este momento no es posible realizar esta operación, intente más tarde"
      })
    }
 }
